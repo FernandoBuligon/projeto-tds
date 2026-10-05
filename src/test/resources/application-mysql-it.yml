@@ -1,0 +1,6 @@
+# Use exclusivamente um banco de teste; as inserções dos testes sofrem rollback.
+spring:
+  datasource:
+    url: ${MYSQL_TEST_URL:jdbc:mysql://localhost:3307/borafazer_test?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${MYSQL_TEST_USERNAME:borafazer_test}
+    password: ${MYSQL_TEST_PASSWORD}

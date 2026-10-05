@@ -1,0 +1,13 @@
+target/
+.conda/
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.sts4-cache/
+.DS_Store
+*.log
