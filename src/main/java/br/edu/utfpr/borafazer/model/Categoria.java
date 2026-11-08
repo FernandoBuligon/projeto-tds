@@ -35,6 +35,8 @@ public class Categoria extends EntidadeBase {
         this.usuario = usuario;
     }
 
+    public void setNome(String nome) { this.nome = nome; }
+
     public String getNome() { return nome; }
     public Usuario getUsuario() { return usuario; }
 }
