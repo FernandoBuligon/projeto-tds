@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,7 +48,7 @@ class DatabaseIT {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList(
             "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class))
-            .containsExactly("1", "2", "3");
+            .containsExactly("1", "2", "3", "4");
         assertThat(status.consultar().status()).isEqualTo("UP");
     }
 
@@ -107,10 +108,20 @@ class DatabaseIT {
     @Test
     void bancoRejeitaStatusInvalidoMesmoForaDoJpa() {
         Usuario usuario = novoUsuario();
+        // MySQL reporta CHECK com SQLState HY000; o tradutor JDBC o classifica como não categorizado.
         assertThatThrownBy(() -> jdbc.update(
             "INSERT INTO tarefas (usuario_id, titulo, status) VALUES (?, ?, ?)",
             usuario.getId(), "Teste da restrição", "INVALIDO"))
-            .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(UncategorizedSQLException.class)
+            .satisfies(erro -> assertThat(((UncategorizedSQLException) erro).getSQLException().getErrorCode())
+                .isEqualTo(3819));
+    }
+
+    @Test
+    void insercaoLegadaSemAtivoMantemUsuarioAtivo() {
+        String email = UUID.randomUUID() + "@example.com";
+        jdbc.update("INSERT INTO usuarios (nome, email, senha_hash) VALUES (?, ?, ?)", "Legado", email, "hash-teste");
+        assertThat(usuarios.findByEmailIgnoreCase(email).orElseThrow().getAtivo()).isTrue();
     }
 
     private Usuario novoUsuario() {

@@ -33,4 +33,36 @@ class ModeloTest {
                 .contains("titulo", "usuario");
         }
     }
+    @Test
+    void categoriaExigeNomeEProprietario() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(new Categoria(" ", null)))
+                .extracting(violacao -> violacao.getPropertyPath().toString())
+                .contains("nome", "usuario");
+        }
+    }
+
+    @Test
+    void usuarioAtivoPorPadraoNaoAceitaEstadoNulo() {
+        Usuario usuario = new Usuario("Ana", "ana@example.com", "hash");
+        assertThat(usuario.getAtivo()).isTrue();
+        usuario.setAtivo(null);
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(usuario))
+                .extracting(violacao -> violacao.getPropertyPath().toString()).contains("ativo");
+        }
+    }
+
+    @Test
+    void tarefaExigeEnumsValidos() {
+        Tarefa tarefa = new Tarefa("Estudar", new Usuario("Ana", "ana@example.com", "hash"));
+        tarefa.setTipo(null);
+        tarefa.setStatus(null);
+        tarefa.setPrioridade(null);
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(tarefa))
+                .extracting(violacao -> violacao.getPropertyPath().toString())
+                .contains("tipo", "status", "prioridade");
+        }
+    }
 }
