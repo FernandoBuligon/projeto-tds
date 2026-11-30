@@ -10,6 +10,7 @@ import br.edu.utfpr.borafazer.model.StatusTarefa;
 import br.edu.utfpr.borafazer.model.Tarefa;
 import br.edu.utfpr.borafazer.model.Usuario;
 import br.edu.utfpr.borafazer.repository.TarefaRepository;
+import br.edu.utfpr.borafazer.security.Acesso;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import org.springframework.data.domain.Page;
@@ -25,15 +26,18 @@ public class TarefaService {
     private final TarefaRepository tarefas;
     private final UsuarioService usuarios;
     private final CategoriaService categorias;
+    private final Acesso acesso;
 
-    public TarefaService(TarefaRepository tarefas, UsuarioService usuarios, CategoriaService categorias) {
+    public TarefaService(TarefaRepository tarefas, UsuarioService usuarios, CategoriaService categorias, Acesso acesso) {
         this.tarefas = tarefas;
         this.usuarios = usuarios;
         this.categorias = categorias;
+        this.acesso = acesso;
     }
 
     @Transactional(readOnly = true)
     public Page<TarefaResponse> pesquisar(TarefaFiltro filtro, int pagina, int tamanho) {
+        acesso.verificarUsuario(filtro.usuarioId());
         usuarios.buscar(filtro.usuarioId());
         if (pagina < 0 || tamanho < 1 || tamanho > 100) {
             throw new RegraNegocioException("page deve ser >= 0 e size deve estar entre 1 e 100.");
@@ -61,14 +65,20 @@ public class TarefaService {
         return tarefas.findAll(especificacao, PageRequest.of(pagina, tamanho, Sort.by("id"))).map(TarefaResponse::de);
     }
 
+    /** Tarefas de outros usuários são tratadas como inexistentes, exceto para administradores. */
     private Tarefa buscar(Long id) {
-        return tarefas.findById(id).orElseThrow(RecursoNaoEncontradoException::new);
+        Tarefa tarefa = tarefas.findById(id).orElseThrow(RecursoNaoEncontradoException::new);
+        if (!acesso.podeAcessar(tarefa.getUsuario().getId())) {
+            throw new RecursoNaoEncontradoException();
+        }
+        return tarefa;
     }
 
     @Transactional(readOnly = true)
     public TarefaResponse consultar(Long id) { return TarefaResponse.de(buscar(id)); }
 
     public TarefaResponse criar(TarefaInput entrada) {
+        acesso.verificarUsuario(entrada.usuarioId());
         Usuario usuario = usuarios.buscar(entrada.usuarioId());
         validarAtivo(usuario);
         Tarefa tarefa = new Tarefa(entrada.titulo(), usuario);

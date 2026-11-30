@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,12 +32,15 @@ public class CategoriaController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ROLE_PESQUISAR_CATEGORIA')")
     public java.util.List<CategoriaResponse> listar(@RequestParam Long usuarioId) { return service.listar(usuarioId); }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_PESQUISAR_CATEGORIA')")
     public CategoriaResponse consultar(@PathVariable Long id) { return service.consultar(id); }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('ROLE_CADASTRAR_CATEGORIA')")
     @ResponseStatus(HttpStatus.CREATED)
     public CategoriaResponse criar(@Valid @RequestBody CategoriaInput entrada, HttpServletResponse resposta) {
         CategoriaResponse criado = service.criar(entrada);
@@ -45,11 +49,13 @@ public class CategoriaController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_CADASTRAR_CATEGORIA')")
     public CategoriaResponse atualizar(@PathVariable Long id, @Valid @RequestBody CategoriaInput entrada) {
         return service.atualizar(id, entrada);
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_REMOVER_CATEGORIA')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable Long id) { service.excluir(id); }
 }

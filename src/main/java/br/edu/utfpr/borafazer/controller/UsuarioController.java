@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -32,11 +33,13 @@ public class UsuarioController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ROLE_ADMINISTRAR')")
     public java.util.List<UsuarioResponse> listar() { return service.listar(); }
 
     @GetMapping("/{id}")
-    public UsuarioResponse consultar(@PathVariable Long id) { return UsuarioResponse.de(service.buscar(id)); }
+    public UsuarioResponse consultar(@PathVariable Long id) { return service.consultar(id); }
 
+    // Cadastro público: o novo usuário recebe as permissões padrão.
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UsuarioResponse criar(@Valid @RequestBody UsuarioInput entrada, HttpServletResponse resposta) {
@@ -55,6 +58,7 @@ public class UsuarioController {
     public void excluir(@PathVariable Long id) { service.excluir(id); }
 
     @PatchMapping("/{id}/ativo")
+    @PreAuthorize("hasAuthority('ROLE_ADMINISTRAR')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void atualizarAtivo(@PathVariable Long id, @Valid @RequestBody AtivoInput entrada) {
         service.atualizarAtivo(id, entrada.ativo());

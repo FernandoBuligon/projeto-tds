@@ -37,3 +37,21 @@ server:
   error:
     include-message: never
     include-stacktrace: never
+
+borafazer:
+  seguranca:
+    jwt:
+      # Chave HMAC-SHA256 com pelo menos 32 bytes; obrigatória fora do profile basic-security.
+      segredo: ${JWT_SECRET:}
+      validade-access-token: ${JWT_ACCESS_VALIDADE:30m}
+      validade-refresh-token: ${JWT_REFRESH_VALIDADE:24h}
+    cliente:
+      id: ${OAUTH_CLIENT_ID:borafazer-web}
+      segredo: ${OAUTH_CLIENT_SECRET:}
+    origens-permitidas: ${CORS_ORIGENS:http://localhost:4200}
+    # Use true em produção (HTTPS) para o cookie do refresh token.
+    cookie-seguro: ${COOKIE_SEGURO:false}
+    admin:
+      nome: ${ADMIN_NOME:Administrador}
+      email: ${ADMIN_EMAIL:}
+      senha: ${ADMIN_SENHA:}

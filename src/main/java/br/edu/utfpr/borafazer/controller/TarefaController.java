@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -36,15 +37,18 @@ public class TarefaController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('ROLE_PESQUISAR_TAREFA')")
     public Page<TarefaResponse> pesquisar(@Valid @ModelAttribute TarefaFiltro filtro,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return service.pesquisar(filtro, page, size);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_PESQUISAR_TAREFA')")
     public TarefaResponse consultar(@PathVariable Long id) { return service.consultar(id); }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('ROLE_CADASTRAR_TAREFA')")
     @ResponseStatus(HttpStatus.CREATED)
     public TarefaResponse criar(@Valid @RequestBody TarefaInput entrada, HttpServletResponse resposta) {
         TarefaResponse criado = service.criar(entrada);
@@ -53,17 +57,20 @@ public class TarefaController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_CADASTRAR_TAREFA')")
     public TarefaResponse atualizar(@PathVariable Long id, @Valid @RequestBody TarefaInput entrada) {
         return service.atualizar(id, entrada);
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('ROLE_CADASTRAR_TAREFA')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void atualizarStatus(@PathVariable Long id, @Valid @RequestBody StatusInput entrada) {
         service.atualizarStatus(id, entrada.status());
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_REMOVER_TAREFA')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void excluir(@PathVariable Long id) { service.excluir(id); }
 }
