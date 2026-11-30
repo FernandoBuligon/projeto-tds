@@ -129,10 +129,10 @@ Cadastro de usuário:
 ```bash
 curl -i -X POST http://localhost:8081/api/usuarios \
   -H 'Content-Type: application/json' \
-  -d '{"nome":"Ana","email":"ana@example.com","senhaHash":"HASH_PREVIAMENTE_CALCULADO"}'
+  -d '{"nome":"Ana","email":"ana@example.com","senha":"senha-forte-123"}'
 ```
 
-O contrato de `Usuario` do Checkpoint 1 foi preservado: `senhaHash` recebe um hash calculado previamente pelo chamador, nunca uma senha em texto puro. O hash não aparece nas respostas. Autenticação, cálculo de hash e JWT não foram implementados neste checkpoint; `usuarioId` representa o vínculo de dados e não autenticação/autorização.
+A partir do Checkpoint 3, o cadastro recebe `senha` (8 a 72 caracteres) e a API grava somente o hash BCrypt. O hash não aparece nas respostas. Com exceção do cadastro e do status, as requisições exigem autenticação; veja a seção Checkpoint 3.
 
 Cadastro de categoria:
 
@@ -150,7 +150,7 @@ curl -i -X POST http://localhost:8081/api/tarefas \
   -d '{"titulo":"Estudar Java","descricao":"Revisar exercícios","tipo":"TAREFA","dataPrazo":"2026-11-10","horario":"14:30:00","prioridade":"ALTA","status":"PENDENTE","usuarioId":1,"categoriaId":1}'
 ```
 
-No PUT, envie o mesmo conjunto de campos do POST do recurso. Usuário exige `nome`, `email` e `senhaHash`; seu estado ativo é preservado. Categoria exige `nome` e `usuarioId`. Tarefa exige `titulo`, `tipo`, `prioridade`, `status` e `usuarioId`; `descricao`, `dataPrazo`, `horario` e `categoriaId` são opcionais e aceitam `null`. No PUT, a ausência de um campo opcional limpa seu valor. IDs, datas de auditoria e relacionamentos completos não fazem parte dos corpos de entrada.
+No PUT, envie o mesmo conjunto de campos do POST do recurso. Usuário exige `nome`, `email` e `senha`; seu estado ativo é preservado. Categoria exige `nome` e `usuarioId`. Tarefa exige `titulo`, `tipo`, `prioridade`, `status` e `usuarioId`; `descricao`, `dataPrazo`, `horario` e `categoriaId` são opcionais e aceitam `null`. No PUT, a ausência de um campo opcional limpa seu valor. IDs, datas de auditoria e relacionamentos completos não fazem parte dos corpos de entrada.
 
 Os valores de enum são: `TAREFA`/`COMPROMISSO`, `BAIXA`/`MEDIA`/`ALTA` e `PENDENTE`/`EM_ANDAMENTO`/`CONCLUIDA`. Datas usam `yyyy-MM-dd`, horários usam `HH:mm:ss`. A API permite atividades sem prazo e datas passadas, conforme o modelo existente.
 
@@ -211,3 +211,99 @@ docker compose -f compose.test.yaml down
 ```
 
 O perfil Maven `mysql-it` inclui `DatabaseIT` e `ApiIT`. Os testes HTTP usam MockMvc com o contexto completo da aplicação e persistência MySQL; as alterações dos testes sofrem rollback. O Compose de testes usa armazenamento temporário em memória e banco separado do desenvolvimento. Para outro banco de testes, defina `MYSQL_TEST_URL`, `MYSQL_TEST_USERNAME` e `MYSQL_TEST_PASSWORD`; nunca aponte esse perfil para dados de uso real. Relatórios ficam em `target/surefire-reports` e `target/failsafe-reports`.
+
+## Checkpoint 3
+
+O Checkpoint 3 adiciona segurança com Spring Security 7: autenticação de usuários gravados no banco, OAuth 2 com password flow, JWT, refresh token em cookie, CORS, permissões de acesso e logout.
+
+| Tópico | Implementação |
+| --- | --- |
+| Basic Auth | `BasicSecurityConfig`, ativada pelo profile `basic-security` |
+| Troca do tipo de segurança | Sem profile (padrão): OAuth 2 + JWT (`OAuthSecurityConfig`). Com `--spring.profiles.active=basic-security`: HTTP Basic |
+| OAuth 2 / password flow | `POST /oauth/token` com `grant_type=password`; o cliente se autentica com Basic (`OAUTH_CLIENT_ID`/`OAUTH_CLIENT_SECRET`) |
+| JWT | Access token assinado com HMAC-SHA256 (`JWT_SECRET`, mínimo de 32 bytes), com `usuario_id`, `nome` e `authorities` |
+| Access e refresh token | Access token de 30 min e refresh token de 24 h (`JWT_ACCESS_VALIDADE`, `JWT_REFRESH_VALIDADE`); a API rejeita refresh tokens usados como access token |
+| Refresh token no cookie | O refresh token não vai no JSON; segue em cookie `refreshToken` `HttpOnly`, `SameSite=Strict`, restrito ao caminho `/oauth/token` |
+| Refresh token na requisição | `grant_type=refresh_token` lê o cookie, recarrega o usuário (permissões atuais, conta ativa) e renova os dois tokens |
+| CORS | Origens permitidas em `CORS_ORIGENS` (padrão `http://localhost:4200`), com credenciais habilitadas para o cookie |
+| Usuários no banco | `AppUserDetailsService` carrega usuário e permissões; senhas com BCrypt; usuário inativo não autentica |
+| Permissões de acesso | Migration `V5__criar_permissoes.sql` e `@PreAuthorize` nos endpoints |
+| Desafio: permissões do projeto final | Permissões por recurso (abaixo) e isolamento: cada usuário acessa somente os próprios dados |
+| Logout | `DELETE /tokens/revoke` remove o cookie do refresh token |
+
+### Configuração
+
+Copie as novas variáveis de `.env.example` para o seu `.env` (`JWT_SECRET`, `OAUTH_CLIENT_SECRET` etc.). Sem `JWT_SECRET` e `OAUTH_CLIENT_SECRET`, a aplicação não inicia no modo padrão. Gere segredos próprios, por exemplo com `openssl rand -base64 48`. Em produção, use HTTPS e `COOKIE_SEGURO=true`.
+
+Quando `ADMIN_EMAIL` e `ADMIN_SENHA` estão definidos, a aplicação cria esse administrador na inicialização, caso ele ainda não exista.
+
+Usuários cadastrados antes do Checkpoint 3 têm em `senha_hash` um valor que não é BCrypt. Eles recebem as permissões padrão pela migration, mas só conseguem autenticar depois que a senha for redefinida pelo `PUT /api/usuarios/{id}`, feito pelo administrador.
+
+### Permissões
+
+| Permissão | Libera |
+| --- | --- |
+| `ROLE_PESQUISAR_CATEGORIA` / `ROLE_PESQUISAR_TAREFA` | GET de categorias / tarefas |
+| `ROLE_CADASTRAR_CATEGORIA` / `ROLE_CADASTRAR_TAREFA` | POST, PUT e PATCH |
+| `ROLE_REMOVER_CATEGORIA` / `ROLE_REMOVER_TAREFA` | DELETE |
+| `ROLE_ADMINISTRAR` | Listar usuários, ativar/desativar usuários e acessar dados de qualquer usuário |
+
+Todo usuário cadastrado recebe as seis primeiras permissões. Sem `ROLE_ADMINISTRAR`, o usuário só acessa os próprios dados: um `usuarioId` alheio em cadastros ou filtros retorna `403`, e um recurso alheio consultado por ID retorna `404`. Sem token, a resposta é `401`.
+
+| Endpoint | Acesso |
+| --- | --- |
+| `GET /api/status`, `POST /api/usuarios`, `POST /oauth/token` | Público |
+| `GET /api/usuarios`, `PATCH /api/usuarios/{id}/ativo` | `ROLE_ADMINISTRAR` |
+| `GET`, `PUT`, `DELETE /api/usuarios/{id}` | Próprio usuário ou administrador |
+| `/api/categorias/**`, `/api/tarefas/**` | Permissão correspondente + dados próprios |
+| `DELETE /tokens/revoke` | Autenticado |
+
+### Exemplos
+
+Login (password flow). O `-c` guarda o cookie do refresh token:
+
+```bash
+curl -i -c cookies.txt -u borafazer-web:troque-este-segredo-do-cliente \
+  -d grant_type=password -d username=ana@example.com -d password=senha-forte-123 \
+  http://localhost:8081/oauth/token
+```
+
+```json
+{"access_token":"eyJ...","token_type":"bearer","expires_in":1800,"usuario_id":1,"nome":"Ana"}
+```
+
+Uso do access token:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" 'http://localhost:8081/api/tarefas?usuarioId=1'
+```
+
+Novo access token a partir do cookie:
+
+```bash
+curl -i -b cookies.txt -c cookies.txt -u borafazer-web:troque-este-segredo-do-cliente \
+  -d grant_type=refresh_token http://localhost:8081/oauth/token
+```
+
+Logout:
+
+```bash
+curl -i -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:8081/tokens/revoke
+```
+
+Com o profile Basic, as credenciais vão em cada requisição:
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=basic-security
+curl -u ana@example.com:senha-forte-123 'http://localhost:8081/api/tarefas?usuarioId=1'
+```
+
+Erros do endpoint de token seguem a RFC 6749: `{"error":"invalid_grant","error_description":"..."}`, com `400`, ou `401` com `invalid_client`.
+
+### Limitações conhecidas
+
+Os tokens são stateless: o logout remove o cookie, mas um refresh token copiado antes continua válido até expirar, e o access token também vale até expirar. A revogação no servidor exigiria guardar os tokens ou uma lista de bloqueio. O password flow segue o conteúdo da disciplina; a OAuth 2.1 o desaconselha em favor do Authorization Code com PKCE.
+
+### Testes
+
+`./mvnw test` inclui `OAuthSecurityTest` (login, refresh, cookie, logout, CORS, 401/403), `BasicSecurityTest` e `AcessoTest`, sem precisar de banco. `ApiIT` e `DatabaseIT`, no perfil `mysql-it`, cobrem o cadastro com BCrypt, o login real, o isolamento entre usuários e a migration V5.
