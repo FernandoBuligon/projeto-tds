@@ -9,35 +9,61 @@ import br.edu.utfpr.borafazer.model.Usuario;
 import br.edu.utfpr.borafazer.repository.CategoriaRepository;
 import br.edu.utfpr.borafazer.repository.TarefaRepository;
 import br.edu.utfpr.borafazer.repository.UsuarioRepository;
+import br.edu.utfpr.borafazer.security.Permissoes;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@AutoConfigureMockMvc
 @ActiveProfiles("mysql-it")
 @Transactional
 class ApiIT {
-    @Autowired MockMvc api;
+    private static final String CLIENTE = "Basic " + Base64.getEncoder()
+        .encodeToString("borafazer-web:segredo-cliente-teste".getBytes());
+
+    @Autowired WebApplicationContext contexto;
+    /** Requisições autenticadas como administrador, que acessa dados de qualquer usuário. */
+    MockMvc api;
+    /** Requisições sem credenciais, para exercitar o fluxo real de cadastro e login. */
+    MockMvc anonimo;
     @Autowired JsonMapper json;
     @Autowired UsuarioRepository usuarios;
     @Autowired CategoriaRepository categorias;
     @Autowired TarefaRepository tarefas;
     @Autowired EntityManager entityManager;
+
+    @BeforeEach
+    void configurar() {
+        List<String> todas = new ArrayList<>(Permissoes.PADRAO);
+        todas.add(Permissoes.ADMINISTRAR);
+        api = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity())
+            .defaultRequest(get("/").with(jwt().authorities(todas.stream().map(SimpleGrantedAuthority::new).toArray(SimpleGrantedAuthority[]::new))))
+            .build();
+        anonimo = MockMvcBuilders.webAppContextSetup(contexto).apply(springSecurity()).build();
+    }
 
     private Usuario usuario() {
         return usuarios.saveAndFlush(new Usuario("Ana", UUID.randomUUID() + "@example.com", "hash-teste"));
@@ -62,10 +88,10 @@ class ApiIT {
     @Test
     void cicloDeVidaDeUsuarioSemExporHash() throws Exception {
         String email = UUID.randomUUID() + "@example.com";
-        String corpo = "{\"nome\":\"Ana\",\"email\":\"" + email + "\",\"senhaHash\":\"hash-confidencial\"}";
+        String corpo = "{\"nome\":\"Ana\",\"email\":\"" + email + "\",\"senha\":\"senha-confidencial\"}";
         long id = id(api.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(corpo))
             .andExpect(status().isCreated()).andExpect(header().string("Location", matchesPattern("http://localhost/api/usuarios/\\d+")))
-            .andExpect(jsonPath("$.ativo").value(true)).andExpect(content().string(not(containsString("hash-confidencial"))))
+            .andExpect(jsonPath("$.ativo").value(true)).andExpect(content().string(not(containsString("senha-confidencial"))))
             .andReturn());
         api.perform(get("/api/usuarios/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.senhaHash").doesNotExist());
         api.perform(get("/api/usuarios")).andExpect(status().isOk());
@@ -134,7 +160,7 @@ class ApiIT {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.erros").isArray());
         }
         api.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"nome\":\" \",\"email\":\"invalido\",\"senhaHash\":\"hash\"}"))
+            .content("{\"nome\":\" \",\"email\":\"invalido\",\"senha\":\"senha-forte-123\"}"))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.erros", hasSize(2)));
         api.perform(patch("/api/usuarios/1/ativo").contentType(MediaType.APPLICATION_JSON).content("{\"ativo\":null}"))
             .andExpect(status().isBadRequest());
@@ -222,7 +248,7 @@ class ApiIT {
     @Test
     void emailDuplicadoRetorna409SemExporSqlOuHash() throws Exception {
         Usuario existente = usuario();
-        String corpo = "{\"nome\":\"Outro\",\"email\":\"" + existente.getEmail() + "\",\"senhaHash\":\"segredo\"}";
+        String corpo = "{\"nome\":\"Outro\",\"email\":\"" + existente.getEmail() + "\",\"senha\":\"segredo-forte\"}";
         api.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(corpo))
             .andExpect(status().isConflict()).andExpect(header().doesNotExist("Location"))
             .andExpect(content().string(not(containsString("INSERT"))))
@@ -304,8 +330,62 @@ class ApiIT {
             .andExpect(jsonPath("$[0].nome").value("Abelha")).andExpect(jsonPath("$[1].nome").value("Zebra"));
     }
 
+    private String cadastrarELogar(String email) throws Exception {
+        anonimo.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nome\":\"Bia\",\"email\":\"" + email + "\",\"senha\":\"senha-forte-123\"}"))
+            .andExpect(status().isCreated());
+        MvcResult login = anonimo.perform(post("/oauth/token").header(HttpHeaders.AUTHORIZATION, CLIENTE)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("grant_type", "password").param("username", email).param("password", "senha-forte-123"))
+            .andExpect(status().isOk()).andExpect(cookie().httpOnly("refreshToken", true)).andReturn();
+        return "Bearer " + json.readTree(login.getResponse().getContentAsString()).get("access_token").asString();
+    }
+
+    @Test
+    void cadastroPublicoGravaHashBCryptELoginLiberaSomenteOsPropriosDados() throws Exception {
+        String email = UUID.randomUUID() + "@example.com";
+        String token = cadastrarELogar(email);
+        Usuario bia = usuarios.findByEmailIgnoreCase(email).orElseThrow();
+        assertThat(bia.getSenhaHash()).startsWith("$2").doesNotContain("senha-forte-123");
+
+        anonimo.perform(post("/api/categorias").header(HttpHeaders.AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content(categoria(bia.getId(), "Minha")))
+            .andExpect(status().isCreated());
+        anonimo.perform(get("/api/usuarios/{id}", bia.getId()).header(HttpHeaders.AUTHORIZATION, token))
+            .andExpect(status().isOk());
+
+        Usuario outro = usuario();
+        Categoria alheia = categorias.saveAndFlush(new Categoria("Alheia", outro));
+        Tarefa tarefaAlheia = tarefas.saveAndFlush(new Tarefa("Alheia", outro));
+        anonimo.perform(get("/api/categorias/{id}", alheia.getId()).header(HttpHeaders.AUTHORIZATION, token))
+            .andExpect(status().isNotFound());
+        anonimo.perform(delete("/api/tarefas/{id}", tarefaAlheia.getId()).header(HttpHeaders.AUTHORIZATION, token))
+            .andExpect(status().isNotFound());
+        anonimo.perform(get("/api/tarefas").param("usuarioId", outro.getId().toString()).header(HttpHeaders.AUTHORIZATION, token))
+            .andExpect(status().isForbidden());
+        anonimo.perform(post("/api/categorias").header(HttpHeaders.AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content(categoria(outro.getId(), "Invasao")))
+            .andExpect(status().isForbidden());
+        anonimo.perform(get("/api/usuarios/{id}", outro.getId()).header(HttpHeaders.AUTHORIZATION, token))
+            .andExpect(status().isNotFound());
+        anonimo.perform(get("/api/usuarios").header(HttpHeaders.AUTHORIZATION, token)).andExpect(status().isForbidden());
+        anonimo.perform(patch("/api/usuarios/{id}/ativo", bia.getId()).header(HttpHeaders.AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ativo\":false}"))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recursosExigemAutenticacao() throws Exception {
+        anonimo.perform(get("/api/usuarios")).andExpect(status().isUnauthorized());
+        anonimo.perform(get("/api/tarefas").param("usuarioId", "1")).andExpect(status().isUnauthorized());
+        anonimo.perform(post("/oauth/token").header(HttpHeaders.AUTHORIZATION, CLIENTE)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("grant_type", "password").param("username", "nao@existe.com").param("password", "qualquer-senha"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
+    }
+
     @Test
     void statusDoCheckpoint1ContinuaDisponivel() throws Exception {
-        api.perform(get("/api/status")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        anonimo.perform(get("/api/status")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 }

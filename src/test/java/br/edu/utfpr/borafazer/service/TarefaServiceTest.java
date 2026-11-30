@@ -12,6 +12,7 @@ import br.edu.utfpr.borafazer.model.Tarefa;
 import br.edu.utfpr.borafazer.model.TipoAtividade;
 import br.edu.utfpr.borafazer.model.Usuario;
 import br.edu.utfpr.borafazer.repository.TarefaRepository;
+import br.edu.utfpr.borafazer.security.Acesso;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,12 +29,14 @@ class TarefaServiceTest {
     @Mock TarefaRepository tarefas;
     @Mock UsuarioService usuarios;
     @Mock CategoriaService categorias;
+    @Mock Acesso acesso;
     TarefaService service;
     Usuario usuario;
 
     @BeforeEach
     void preparar() {
-        service = new TarefaService(tarefas, usuarios, categorias);
+        service = new TarefaService(tarefas, usuarios, categorias, acesso);
+        lenient().when(acesso.podeAcessar(any())).thenReturn(true);
         usuario = new Usuario("Ana", "ana@example.com", "hash");
         ReflectionTestUtils.setField(usuario, "id", 1L);
     }
@@ -107,6 +110,23 @@ class TarefaServiceTest {
         assertThatThrownBy(() -> service.atualizar(3L, entrada(null)))
             .isInstanceOf(RegraNegocioException.class).hasMessageContaining("transferir");
         verify(tarefas, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void tarefaDeOutroUsuarioEhTratadaComoInexistente() {
+        when(tarefas.findById(3L)).thenReturn(Optional.of(new Tarefa("Alheia", usuario)));
+        when(acesso.podeAcessar(1L)).thenReturn(false);
+        assertThatThrownBy(() -> service.consultar(3L)).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.excluir(3L)).isInstanceOf(RecursoNaoEncontradoException.class);
+        verify(tarefas, never()).delete(any(Tarefa.class));
+    }
+
+    @Test
+    void naoCriaTarefaParaOutroUsuario() {
+        doThrow(new org.springframework.security.access.AccessDeniedException("negado")).when(acesso).verificarUsuario(1L);
+        assertThatThrownBy(() -> service.criar(entrada(null)))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verifyNoInteractions(tarefas, usuarios, categorias);
     }
 
     @Test

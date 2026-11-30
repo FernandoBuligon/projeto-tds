@@ -48,7 +48,7 @@ class DatabaseIT {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList(
             "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class))
-            .containsExactly("1", "2", "3", "4");
+            .containsExactly("1", "2", "3", "4", "5");
         assertThat(status.consultar().status()).isEqualTo("UP");
     }
 
@@ -122,6 +122,13 @@ class DatabaseIT {
         String email = UUID.randomUUID() + "@example.com";
         jdbc.update("INSERT INTO usuarios (nome, email, senha_hash) VALUES (?, ?, ?)", "Legado", email, "hash-teste");
         assertThat(usuarios.findByEmailIgnoreCase(email).orElseThrow().getAtivo()).isTrue();
+    }
+
+    @Test
+    void permissoesSaoCadastradasPelaMigration() {
+        assertThat(jdbc.queryForList("SELECT descricao FROM permissoes ORDER BY id", String.class))
+            .containsExactly("ROLE_ADMINISTRAR", "ROLE_PESQUISAR_CATEGORIA", "ROLE_CADASTRAR_CATEGORIA",
+                "ROLE_REMOVER_CATEGORIA", "ROLE_PESQUISAR_TAREFA", "ROLE_CADASTRAR_TAREFA", "ROLE_REMOVER_TAREFA");
     }
 
     private Usuario novoUsuario() {
