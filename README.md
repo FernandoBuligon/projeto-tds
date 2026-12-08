@@ -20,6 +20,14 @@ O projeto tem uma API REST em Spring Boot, na raiz do repositório, e um fronten
 - [Coleção Postman](postman/BoraFazer.postman_collection.json) com todos os endpoints
 - [Migrations do Flyway](src/main/resources/db/migration)
 
+## Vídeo de apresentação
+
+[Assistir à apresentação](https://drive.google.com/file/d/1V1o1mtwrrvjdpRBnny6O8pRmaYGa3NHJ/view?usp=sharing). Os três vídeos pedidos na entrega estão reunidos em um só:
+
+- arquitetura, configuração e implementação;
+- testes dos endpoints e debug;
+- sistema em funcionamento.
+
 ## Início rápido
 
 Com o ambiente Conda criado (seção [Ambiente](#ambiente)), na raiz do projeto:
