@@ -3,3 +3,4 @@ channels:
   - nodefaults
 dependencies:
   - openjdk=21
+  - nodejs=24

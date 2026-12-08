@@ -1,0 +1,174 @@
+<div class="cabecalho">
+  <h1>Tarefas e compromissos</h1>
+  <button type="button" (click)="formulario.set({ tarefa: null })">Nova atividade</button>
+</div>
+
+<div class="visoes" role="group" aria-label="Visão">
+  <button type="button" [attr.aria-pressed]="visao() === 'todas'" (click)="visao.set('todas')">
+    Todas
+  </button>
+  <button
+    type="button"
+    class="atrasada"
+    [attr.aria-pressed]="visao() === 'atrasada'"
+    (click)="visao.set('atrasada')"
+  >
+    Atrasadas <span class="contador">{{ atrasadas().length }}</span>
+  </button>
+  <button
+    type="button"
+    class="proxima"
+    [attr.aria-pressed]="visao() === 'proxima'"
+    (click)="visao.set('proxima')"
+  >
+    Próximos {{ diasProxima }} dias <span class="contador">{{ proximas().length }}</span>
+  </button>
+</div>
+
+@if (visao() === 'todas') {
+  <form class="cartao filtros" [formGroup]="filtros" aria-label="Filtros">
+    <label class="largo"
+      >Título <input type="search" formControlName="titulo" maxlength="160"
+    /></label>
+    <label>
+      Status
+      <select formControlName="status">
+        <option value="">Todos</option>
+        @for (opcao of status; track opcao[0]) {
+          <option [value]="opcao[0]">{{ opcao[1] }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Prioridade
+      <select formControlName="prioridade">
+        <option value="">Todas</option>
+        @for (opcao of prioridades; track opcao[0]) {
+          <option [value]="opcao[0]">{{ opcao[1] }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Tipo
+      <select formControlName="tipo">
+        <option value="">Todos</option>
+        @for (opcao of tipos; track opcao[0]) {
+          <option [value]="opcao[0]">{{ opcao[1] }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Categoria
+      <select formControlName="categoriaId">
+        <option value="">Todas</option>
+        @for (categoria of categorias(); track categoria.id) {
+          <option [value]="categoria.id">{{ categoria.nome }}</option>
+        }
+      </select>
+    </label>
+    <label>Prazo de <input type="date" formControlName="dataPrazoDe" /></label>
+    <label>Prazo até <input type="date" formControlName="dataPrazoAte" /></label>
+    <button type="button" class="secundario" (click)="filtros.reset()">Limpar filtros</button>
+  </form>
+}
+
+@if (erro()) {
+  <p class="erro" role="alert">{{ erro() }}</p>
+}
+
+<ul class="lista">
+  @for (tarefa of exibidas(); track tarefa.id) {
+    <li [class.concluida]="tarefa.status === 'CONCLUIDA'">
+      <input
+        type="checkbox"
+        [checked]="tarefa.status === 'CONCLUIDA'"
+        [attr.aria-label]="'Concluir ' + tarefa.titulo"
+        (click)="$event.preventDefault(); alternarConclusao(tarefa)"
+      />
+      <div class="conteudo">
+        <strong>{{ tarefa.titulo }}</strong>
+        @if (tarefa.descricao) {
+          <p class="descricao">{{ tarefa.descricao }}</p>
+        }
+        <div class="etiquetas">
+          @switch (situacao(tarefa)) {
+            @case ('atrasada') {
+              <span class="etiqueta atrasada">Atrasada</span>
+            }
+            @case ('proxima') {
+              <span class="etiqueta proxima">Prazo próximo</span>
+            }
+          }
+          @if (tarefa.dataPrazo) {
+            <span class="etiqueta">
+              {{ tarefa.dataPrazo | date: 'dd/MM/yyyy' }}
+              @if (tarefa.horario) {
+                às {{ tarefa.horario.slice(0, 5) }}
+              }
+            </span>
+          }
+          <span class="etiqueta">{{ rotuloTipo[tarefa.tipo] }}</span>
+          <span class="etiqueta">{{ rotuloStatus[tarefa.status] }}</span>
+          <span class="etiqueta"
+            >Prioridade {{ rotuloPrioridade[tarefa.prioridade].toLowerCase() }}</span
+          >
+          @if (tarefa.categoria) {
+            <span class="etiqueta">{{ tarefa.categoria.nome }}</span>
+          }
+        </div>
+      </div>
+      <button type="button" class="secundario" (click)="formulario.set({ tarefa })">Editar</button>
+      <button type="button" class="perigo-texto" (click)="excluindo.set(tarefa)">Excluir</button>
+    </li>
+  } @empty {
+    @if (pagina()) {
+      <li class="vazio">
+        {{ visao() === 'todas' ? 'Nenhuma atividade encontrada.' : 'Nada por aqui. Tudo em dia!' }}
+      </li>
+    }
+  }
+</ul>
+
+@if (visao() === 'todas' && pagina(); as p) {
+  @if (p.totalPages > 1) {
+    <nav class="paginacao" aria-label="Paginação">
+      <button
+        type="button"
+        class="secundario"
+        [disabled]="p.number === 0"
+        (click)="irPara(p.number - 1)"
+      >
+        Anterior
+      </button>
+      <span
+        >Página {{ p.number + 1 }} de {{ p.totalPages }} ({{ p.totalElements }} atividades)</span
+      >
+      <button
+        type="button"
+        class="secundario"
+        [disabled]="p.number + 1 >= p.totalPages"
+        (click)="irPara(p.number + 1)"
+      >
+        Próxima
+      </button>
+    </nav>
+  }
+}
+
+@if (formulario(); as f) {
+  <app-tarefa-form
+    [tarefa]="f.tarefa"
+    [categorias]="categorias()"
+    (salva)="aoSalvar()"
+    (fechar)="formulario.set(null)"
+  />
+}
+
+@if (excluindo(); as tarefa) {
+  <app-confirmacao
+    titulo="Excluir atividade"
+    [mensagem]="'&quot;' + tarefa.titulo + '&quot; será apagada definitivamente.'"
+    (confirmar)="excluir(tarefa)"
+    (cancelar)="excluindo.set(null)"
+  />
+}

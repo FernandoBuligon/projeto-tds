@@ -1,0 +1,50 @@
+<app-modal [titulo]="tarefa() ? 'Editar atividade' : 'Nova atividade'" (fechar)="fechar.emit()">
+  <form [formGroup]="form" (ngSubmit)="salvar()">
+    <label>Título <input formControlName="titulo" maxlength="160" /></label>
+    <label>Descrição <textarea formControlName="descricao" rows="3"></textarea></label>
+    <div class="grade">
+      <label>
+        Tipo
+        <select formControlName="tipo">
+          @for (opcao of tipos; track opcao[0]) {
+            <option [value]="opcao[0]">{{ opcao[1] }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Categoria
+        <select formControlName="categoriaId">
+          <option [ngValue]="null">Sem categoria</option>
+          @for (categoria of categorias(); track categoria.id) {
+            <option [ngValue]="categoria.id">{{ categoria.nome }}</option>
+          }
+        </select>
+      </label>
+      <label>Data ou prazo <input type="date" formControlName="dataPrazo" /></label>
+      <label>Horário <input type="time" formControlName="horario" /></label>
+      <label>
+        Prioridade
+        <select formControlName="prioridade">
+          @for (opcao of prioridades; track opcao[0]) {
+            <option [value]="opcao[0]">{{ opcao[1] }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Status
+        <select formControlName="status">
+          @for (opcao of status; track opcao[0]) {
+            <option [value]="opcao[0]">{{ opcao[1] }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    @if (erro()) {
+      <p class="erro" role="alert">{{ erro() }}</p>
+    }
+    <div class="acoes">
+      <button type="button" class="secundario" (click)="fechar.emit()">Cancelar</button>
+      <button type="submit" [disabled]="form.invalid || enviando()">Salvar</button>
+    </div>
+  </form>
+</app-modal>
