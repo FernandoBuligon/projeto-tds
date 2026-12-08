@@ -1,6 +1,61 @@
-# BoraFazer API
+# BoraFazer
 
-API do sistema de gerenciamento de tarefas e compromissos pessoais. Java 21, Spring Boot, JPA, MySQL 8.4 e Flyway.
+Sistema web para organizar tarefas, compromissos e obrigações pessoais. Cada usuário cria sua conta, registra atividades com categoria, prazo, horário, prioridade e status, filtra a lista e vê em destaque o que está atrasado ou perto de vencer. Um administrador pode ativar e desativar contas.
+
+O projeto tem uma API REST em Spring Boot, na raiz do repositório, e um frontend em Angular, em `frontend/`.
+
+## Tecnologias
+
+| Camada | Tecnologias |
+| --- | --- |
+| Backend | Java 21, Spring Boot 4.1, Spring Security, Spring Data JPA, Bean Validation |
+| Frontend | Angular 22, TypeScript, RxJS |
+| Banco de dados | MySQL 8.4, Flyway |
+| Autenticação | OAuth 2 (password flow), JWT, BCrypt |
+| Testes | JUnit, Mockito, MockMvc, Vitest, Postman |
+
+## Documentos e testes de API
+
+- [Documento de análise](docs/analise-do-projeto.md), também em [PDF](docs/analise-do-projeto.pdf)
+- [Coleção Postman](postman/BoraFazer.postman_collection.json) com todos os endpoints
+- [Migrations do Flyway](src/main/resources/db/migration)
+
+## Início rápido
+
+Com o ambiente Conda criado (seção [Ambiente](#ambiente)), na raiz do projeto:
+
+```bash
+conda activate "$PWD/.conda/borafazer"
+cp -n .env.example .env
+docker pull mysql:8.4
+docker compose up -d --wait
+./mvnw spring-boot:run
+```
+
+Em outro terminal, também na raiz:
+
+```bash
+conda activate "$PWD/.conda/borafazer"
+cd frontend
+npm ci
+npm start
+```
+
+Acesse `http://localhost:4200`.
+
+## Usuário inicial
+
+A API cria o administrador na primeira inicialização, com os dados de `ADMIN_EMAIL` e `ADMIN_SENHA` do `.env`. Com os valores de `.env.example`:
+
+| Email | Senha |
+| --- | --- |
+| `admin@borafazer.local` | `troque-esta-senha` |
+
+Usuários comuns são criados pela tela de cadastro.
+
+## Autenticação
+
+A API usa OAuth 2 com JWT. O login em `POST /oauth/token` devolve um access token de 30 minutos, enviado no cabeçalho `Authorization: Bearer`, e grava um refresh token de 24 horas em cookie `HttpOnly`. Há também um modo HTTP Basic, ativado pelo profile `basic-security`. Permissões, configuração e exemplos estão em [Checkpoint 3](#checkpoint-3).
 
 ## Ambiente
 
@@ -51,6 +106,43 @@ Resposta com a conexão disponível:
 
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` e `SERVER_PORT` são definidos em `.env`. `DB_URL` permite substituir a URL JDBC completa.
 
+## Frontend
+
+A interface web fica em `frontend/` e usa Angular 22. O Node.js 24 faz parte do ambiente Conda; se o ambiente foi criado antes do frontend, atualize-o:
+
+```bash
+conda env update --prefix "$PWD/.conda/borafazer" --file environment.yml
+```
+
+Com o ambiente ativo e a API em execução na porta 8081:
+
+```bash
+cd frontend
+npm ci
+npm start
+```
+
+Acesse `http://localhost:4200`. Crie uma conta pela tela de cadastro ou entre com o [usuário inicial](#usuário-inicial).
+
+O endereço da API e as credenciais do cliente OAuth ficam em `frontend/src/app/core/configuracao.ts` e devem corresponder ao `.env`. O código do frontend é público, portanto `OAUTH_CLIENT_SECRET` apenas identifica a aplicação e não protege dados.
+
+| Tela | Funcionalidades |
+| --- | --- |
+| Entrar / Criar conta | Login e cadastro |
+| Tarefas | Cadastro, edição, conclusão, exclusão, filtros, paginação e destaque de atividades atrasadas ou com prazo nos próximos 3 dias |
+| Categorias | Cadastro, edição e exclusão |
+| Meu perfil | Alteração de dados e exclusão da conta |
+| Usuários | Ativação e desativação, somente para administradores |
+
+O access token fica somente em memória. Quando ele expira ou a página é recarregada, a sessão é renovada pelo cookie do refresh token.
+
+Para testar e gerar a versão de produção, em `frontend/dist`:
+
+```bash
+npm test -- --watch=false
+npm run build
+```
+
 ## Banco de dados
 
 O Compose cria o banco `borafazer`. Para um MySQL instalado separadamente, use `database/criar-banco.sql` como administrador, ajustando a senha antes da execução.
@@ -96,7 +188,7 @@ Os avisos e a licença dos scripts Maven Wrapper estão em [NOTICE](NOTICE) e [l
 
 ## Checkpoint 2
 
-O Checkpoint 2 amplia a base existente com CRUD de usuários, categorias e tarefas/compromissos, validação de entradas, tratamento centralizado de erros, eventos de criação, atualização parcial, filtros e paginação. Mantém Java 21, Spring Boot 4.1.0 e MySQL 8.4; nenhuma dependência foi adicionada. O relatório das 18 atividades está em [CHECKPOINT_2.md](CHECKPOINT_2.md).
+O Checkpoint 2 amplia a base existente com CRUD de usuários, categorias e tarefas/compromissos, validação de entradas, tratamento centralizado de erros, eventos de criação, atualização parcial, filtros e paginação. Mantém Java 21, Spring Boot 4.1.0 e MySQL 8.4; nenhuma dependência foi adicionada.
 
 A migration `V4__adicionar_usuario_ativo.sql` adiciona `ativo`, com valor inicial `true` inclusive para os usuários existentes. As migrations V1–V3 permanecem intactas. Faça a atualização iniciando normalmente a aplicação, com o banco já disponível.
 
